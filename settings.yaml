@@ -11,6 +11,7 @@ paths:
   light_base: models/yolov8s-worldv2.pt      # git-ignored; Ultralytics release, open vocabulary
   light_weights: models/lights-yoloworld-v2s.pt   # git-ignored; built by lights/make_finder.py
   outlet_weights: models/outlets-yoloworld-v2s.pt   # git-ignored; built by lights/make_finder.py --outlets
+  light_work: ../lights                     # light model frames, labels, runs and scores (lights/train): outside the repo (C-05)
 
 detector:
   # The three control kinds of data-model.md. The order is the YOLO class id.
