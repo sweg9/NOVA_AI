@@ -32,6 +32,7 @@ python linker/linker.py --fit --eval
 python effect_check/learned.py --train --eval
 python linker/sim.py --checker learned --only syn-e41 syn-e42
 python demo/server.py                           # http://localhost:8000, camera in Chrome
+python -m pytest tests                          # FR-01 and FR-02 tests, no home photos
 python detector/eval_test.py NAME WEIGHTS       # final test score of a chosen model (once)
 python demo/video_run.py VIDEO.MOV OUT_DIR      # a recorded room walk through the demo pipeline
 ```
