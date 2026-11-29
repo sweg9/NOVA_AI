@@ -12,6 +12,7 @@ import csv
 import io
 import json
 import threading
+import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -21,11 +22,13 @@ from PIL import Image
 from ultralytics import YOLO
 
 ROOT = Path(__file__).resolve().parents[1]
-for p in (ROOT, ROOT / "linker", ROOT / "effect_check"):
+for p in (ROOT, ROOT / "linker", ROOT / "effect_check", ROOT / "lights"):
     sys.path.insert(0, str(p))
 import numpy as np   # noqa: E402
 from linker import Prior   # noqa: E402
 from settings import S, path   # noqa: E402
+from finder import LightFinder, link   # noqa: E402
+from memory import RoomMemory   # noqa: E402
 
 SPOT = S["effect_check"]["spot"]
 PLATE_GAP = S["linker"]["plate_gap"]
@@ -72,13 +75,37 @@ def plates(boxes):
 
 
 def guess_links(boxes, room):
+    """Top two guesses per switch key; returns the keys and their full P(device class)."""
     plates(boxes)
+    keys, probs = [], []
     for b in boxes:
         if b["kind"] != "switch":
             continue
         p = PRIOR.probs(room, b["gang_count"], b["gang_index"])
         top = sorted(p.items(), key=lambda kv: -kv[1])[:2]
         b["guess"] = [{"device": d, "label": DEVICE_KO[d], "p": round(v, 2)} for d, v in top]
+        keys.append(b); probs.append(p)
+    return keys, probs
+
+
+MEMS = {}
+
+
+def room_memory(session, room):
+    now = time.time()
+    for k in [k for k, m in MEMS.items() if now - m.touched > 1800]:
+        del MEMS[k]
+    return MEMS.setdefault((session, room), RoomMemory())
+
+
+def view_of(header):
+    """X-View: "yaw,pitch,hfov,vfov" in degrees from the phone's orientation, or empty."""
+    try:
+        v = [float(x) for x in (header or "").split(",")]
+        return tuple(v) if len(v) == 4 else None
+    except ValueError:
+        return None
+
 
 def changed_spot(before, after):
     """Box around the brightest spot that lit up (or went dark): a lamp that changed in view.
@@ -143,6 +170,7 @@ WEIGHTS = Path(A.weights)
 
 lock = threading.Lock()
 state = {"model": None, "mtime": None}
+FINDER = LightFinder()
 
 
 def model():
@@ -195,6 +223,21 @@ class Handler(SimpleHTTPRequestHandler):
             imgs = [Image.open(io.BytesIO(base64.b64decode(body[k].split(",", 1)[1]))).convert("RGB") for k in ("before", "after")]
             with lock:
                 return self.send_json(check(*imgs))
+        if self.path == "/press":
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])) or b"{}")
+            mem = room_memory(self.headers.get("X-Session", ""), self.headers.get("X-Room", "living_room"))
+            with lock:
+                if body.get("action") == "start":
+                    mem.start_press(body["key"])
+                elif body.get("action") == "none":
+                    mem.end_press(None)
+                elif body.get("action") == "cancel":
+                    mem.press = None
+                return self.send_json({"press": mem.press_state()})
+        if self.path == "/reset":
+            self.rfile.read(int(self.headers.get("Content-Length", 0)))
+            MEMS.pop((self.headers.get("X-Session", ""), self.headers.get("X-Room", "living_room")), None)
+            return self.send_json({"ok": True})
         if self.path != "/detect":
             return self.send_json({"error": "not found"}, 404)
         conf = float(self.headers.get("X-Conf", "0.3"))
@@ -203,13 +246,28 @@ class Handler(SimpleHTTPRequestHandler):
             m = model()
             if m is None:
                 return self.send_json({"ready": False, "boxes": []})
+            t0 = time.time()
             r = m.predict(img, imgsz=640, conf=conf, device=A.device, verbose=False)[0]
-        W, H = img.size
-        boxes = [{"kind": r.names[int(c)], "label": NAMES_KO.get(r.names[int(c)], r.names[int(c)]),
-                  "conf": round(float(s), 2), "box": [x0 / W, y0 / H, (x1 - x0) / W, (y1 - y0) / H]}
-                 for (x0, y0, x1, y1), c, s in zip(r.boxes.xyxy.tolist(), r.boxes.cls.tolist(), r.boxes.conf.tolist())]
-        guess_links(boxes, self.headers.get("X-Room", "living_room"))
-        self.send_json({"ready": True, "boxes": boxes, "ms": round(sum(r.speed.values()))})
+            W, H = img.size
+            boxes = [{"kind": r.names[int(c)], "label": NAMES_KO.get(r.names[int(c)], r.names[int(c)]),
+                      "conf": round(float(s), 2), "box": [x0 / W, y0 / H, (x1 - x0) / W, (y1 - y0) / H]}
+                     for (x0, y0, x1, y1), c, s in zip(r.boxes.xyxy.tolist(), r.boxes.cls.tolist(), r.boxes.conf.tolist())]
+            room = self.headers.get("X-Room", "living_room")
+            keys, probs = guess_links(boxes, room)
+            mem = room_memory(self.headers.get("X-Session", ""), room)
+            mem.update(FINDER.find(img, boxes, A.device), img, view_of(self.headers.get("X-View")))
+            lights = mem.public()
+            ids = [f"{room}:{k['gang_index']}/{k['gang_count']}" for k in keys]
+            fixed = {i: mem.verified[kid] for i, kid in enumerate(ids) if kid in mem.verified}
+            link(keys, lights, probs, fixed)
+            for k, kid in zip(keys, ids):
+                k["id"] = kid
+            for k in keys:
+                k["link"]["label"] = DEVICE_KO.get(k["link"]["device"], k["link"]["device"])
+            for l in lights:
+                l["label"] = DEVICE_KO.get(l["device"], l["device"])
+            ms = round((time.time() - t0) * 1000)
+        self.send_json({"ready": True, "boxes": boxes, "lights": lights, "press": mem.press_state(), "ms": ms})
 
 
 if __name__ == "__main__":

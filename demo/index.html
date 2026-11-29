@@ -7,7 +7,7 @@
 <style>
   :root {
     --bg: #0b0c0e; --ink: #f3f4f6; --muted: #9aa0a8; --glass: rgba(16,17,20,.62); --line: rgba(255,255,255,.12);
-    --switch: #f5c451; --toggle: #6ad3c4; --power_strip: #b39cff;
+    --switch: #f5c451; --toggle: #6ad3c4; --power_strip: #b39cff; --light: #ffe8b0; --check: #fb923c;
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); overflow: hidden;
@@ -45,6 +45,15 @@
   #panel .row { display: flex; gap: 8px; flex-wrap: wrap; }
   #panel .primary { background: var(--ink); color: #111; border-color: var(--ink); font-weight: 600; }
   .ok { color: #4ade80; } .ng { color: #f87171; }
+  #mem { position: fixed; top: 70px; right: 16px; width: 132px; padding: 8px; display: none; flex-direction: column; gap: 6px; max-height: calc(100% - 170px); overflow: auto; }
+  #mem.on { display: flex; }
+  #mem .h { color: var(--muted); font-size: 11px; display: flex; justify-content: space-between; align-items: center; }
+  #mem .h button { font-size: 11px; padding: 2px 6px; border-radius: 6px; }
+  #mem .it { display: flex; gap: 6px; align-items: center; font-size: 12px; border-radius: 8px; padding: 3px; border: 1px solid transparent; }
+  #mem .it.hl { border-color: var(--check); background: rgba(251,146,60,.15); }
+  #mem img { width: 36px; height: 36px; object-fit: cover; border-radius: 6px; flex: none; background: #222; }
+  #mem .st { font-size: 10px; color: var(--muted); }
+  #mem .tip { font-size: 11px; color: var(--check); }
   #msg { position: fixed; inset: 0; display: grid; place-items: center; text-align: center; color: var(--muted); padding: 24px; pointer-events: none; }
 </style>
 </head>
@@ -59,23 +68,59 @@
 </div>
 
 <div id="rooms"></div>
+<div id="mem" class="glass"><div class="h"><span>방에서 본 광원</span><button id="resetMem">비우기</button></div><div id="memList"></div></div>
 <div id="panel" class="glass"><div class="step"></div><div class="say"></div><div class="sub"></div><div class="row"></div></div>
 
 <div id="bottom" class="glass">
   <div class="count"><i style="background:var(--switch)"></i><span>스위치</span> <b id="n-switch">0</b></div>
   <div class="count"><i style="background:var(--toggle)"></i><span>토글</span> <b id="n-toggle">0</b></div>
   <div class="count"><i style="background:var(--power_strip)"></i><span>멀티탭</span> <b id="n-power_strip">0</b></div>
+  <div class="count"><i style="background:var(--light)"></i><span>광원</span> <b id="n-light">0</b></div>
   <div class="sep"></div>
   <label class="conf">신뢰도 <input id="conf" type="range" min="0.1" max="0.9" step="0.05" value="0.3"><b id="confv">30%</b></label>
   <button id="flip" hidden>카메라 전환</button>
+  <button id="photosBtn" title="사진 여러 장을 영상처럼 돌려 봅니다">사진</button><input id="photos" type="file" accept="image/*" multiple hidden>
   <button id="checkBtn">연결 확인</button>
 </div>
 
 <script>
 const v = document.getElementById("v"), c = document.getElementById("c"), g = c.getContext("2d");
 const msg = document.getElementById("msg"), conf = document.getElementById("conf");
-const COLOR = Object.fromEntries(["switch", "toggle", "power_strip"].map(k => [k, getComputedStyle(document.documentElement).getPropertyValue("--" + k).trim()]));
+const COLOR = Object.fromEntries(["switch", "toggle", "power_strip", "light", "check"].map(k => [k, getComputedStyle(document.documentElement).getPropertyValue("--" + k).trim()]));
 let boxes = [], devices = [], devIdx = 0, stream = null, room = "living_room";
+let lights = [], press = null, ori = null;
+const SESSION = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random())).slice(0, 12);
+const FOV = 65;   // degrees across the long side of a phone's main camera, roughly
+
+// the phone's direction, so a light seen earlier can be pointed at when it is off screen
+function onOri(e) { if (e.alpha != null && e.beta != null) ori = { yaw: e.alpha, pitch: e.beta - 90 }; }
+async function enableOri() {
+  try {
+    if (typeof DeviceOrientationEvent !== "undefined" && DeviceOrientationEvent.requestPermission &&
+        await DeviceOrientationEvent.requestPermission() !== "granted") return;
+    addEventListener("deviceorientation", onOri);
+  } catch {}
+}
+addEventListener("click", enableOri, { once: true });
+function viewHeader() {
+  if (!ori || !v.videoWidth) return "";
+  const port = v.videoHeight > v.videoWidth;
+  const hf = port ? FOV * v.videoWidth / v.videoHeight : FOV, vf = port ? FOV : FOV * v.videoHeight / v.videoWidth;
+  return [ori.yaw, ori.pitch, hf, vf].map(x => x.toFixed(1)).join(",");
+}
+
+// test without a camera: photos play one after another like a video (?photos=a.jpg,b.jpg also works)
+async function fromPhotos(sources) {
+  const imgs = await Promise.all(sources.map(async x => typeof x === "string" ? createImageBitmap(await (await fetch(x)).blob()) : createImageBitmap(x)));
+  const cv = document.createElement("canvas"); cv.width = imgs[0].width; cv.height = imgs[0].height;
+  const cx = cv.getContext("2d"); let i = 0;
+  const paint = () => cx.drawImage(imgs[i % imgs.length], 0, 0, cv.width, cv.height);
+  paint(); clearInterval(fromPhotos.t); fromPhotos.t = setInterval(() => { i++; paint(); }, +(new URLSearchParams(location.search).get("every") || 2500));
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = cv.captureStream(10); v.srcObject = stream; await v.play(); msg.textContent = "";
+}
+document.getElementById("photosBtn").onclick = () => document.getElementById("photos").click();
+document.getElementById("photos").onchange = e => e.target.files.length && fromPhotos([...e.target.files]);
 const ROOMS = [["living_room", "거실"], ["bedroom", "침실"], ["kitchen", "주방"], ["bathroom", "욕실"], ["hallway", "현관·복도"], ["other", "기타"]];
 const roomsEl = document.getElementById("rooms");
 for (const [k, t] of ROOMS) {
@@ -124,12 +169,13 @@ function draw() {
       g.lineWidth = (picked ? 4 : 2) * d; g.strokeStyle = picked ? "#fff" : col;
       g.beginPath(); g.roundRect(X, Y, BW, BH, 6 * d); g.stroke();
       const key = b.gang_count > 1 ? ` ${b.gang_index + 1}/${b.gang_count}` : "";
-      const t = confirmed[id] ? `✓ ${confirmed[id]}${key}` : b.guess ? `${b.guess[0].label} ${Math.round(b.guess[0].p * 100)}%${key}` : `${b.label} ${Math.round(b.conf * 100)}%`;
+      const t = confirmed[id] ? `✓ ${confirmed[id]}${key}` : b.link ? linkText(b.link) + key : b.guess ? `${b.guess[0].label} ${Math.round(b.guess[0].p * 100)}%${key}` : `${b.label} ${Math.round(b.conf * 100)}%`;
       const tw = g.measureText(t).width + 12 * d, th = 20 * d;
       const ty = Y - th - 4 * d < 0 ? Y + BH + 4 * d : Y - th - 4 * d;
-      g.fillStyle = col; g.beginPath(); g.roundRect(X, ty, tw, th, 6 * d); g.fill();
+      g.fillStyle = b.link?.check && !confirmed[id] ? COLOR.check : col; g.beginPath(); g.roundRect(X, ty, tw, th, 6 * d); g.fill();
       g.fillStyle = "#111"; g.fillText(t, X + 6 * d, ty + 14 * d);
     }
+    if (!frozen) drawLights(f, d);
   }
   requestAnimationFrame(draw);
 }
@@ -144,8 +190,11 @@ async function loop() {
     const blob = await new Promise(r => grab.toBlob(r, "image/jpeg", 0.85));
     try {
       const t0 = performance.now();
-      const r = await (await fetch("/detect", { method: "POST", body: blob, headers: { "X-Conf": conf.value, "X-Room": room } })).json();
-      boxes = r.boxes || [];
+      const r = await (await fetch("/detect", { method: "POST", body: blob,
+        headers: { "X-Conf": conf.value, "X-Room": room, "X-Session": SESSION, "X-View": viewHeader() } })).json();
+      boxes = r.boxes || []; lights = r.lights || []; press = r.press;
+      document.getElementById("n-light").textContent = lights.filter(l => l.box).length;
+      renderMem(); onPress();
       document.getElementById("dot").classList.toggle("live", !!r.ready);
       document.getElementById("ms").textContent = r.ready ? `${Math.round(performance.now() - t0)} ms` : "모델 대기";
       for (const k of ["switch", "toggle", "power_strip"]) document.getElementById("n-" + k).textContent = boxes.filter(b => b.kind === k).length;
@@ -176,6 +225,7 @@ function snap() {
 
 function show(stepText, say, sub, buttons) {
   panel.classList.add("on");
+  panel.style.bottom = (document.getElementById("bottom").offsetHeight + 28) + "px";   // above the bar, even when it wraps
   panel.querySelector(".step").textContent = stepText;
   panel.querySelector(".say").innerHTML = say;
   panel.querySelector(".sub").textContent = sub || "";
@@ -188,7 +238,10 @@ function show(stepText, say, sub, buttons) {
   }
 }
 
-function close() { step = -1; frozen = spot = sel = shot = null; panel.classList.remove("on"); }
+function close() {
+  if (step === 11) fetch("/press", { method: "POST", headers: hdr(), body: JSON.stringify({ action: "cancel" }) });
+  step = -1; frozen = spot = sel = shot = vsel = null; panel.classList.remove("on");
+}
 
 function pickKey() {
   step = 0; frozen = spot = shot = null; sel = null;
@@ -236,16 +289,120 @@ async function run() {
 
 document.getElementById("checkBtn").onclick = () => step < 0 ? pickKey() : close();
 c.addEventListener("click", ev => {
-  if (step !== 0 || !v.videoWidth) return;
+  if ((step !== 0 && step >= 0) || !v.videoWidth) return;
   const f = fit(), x = ((ev.clientX * devicePixelRatio) - f.ox) / (v.videoWidth * f.s), y = ((ev.clientY * devicePixelRatio) - f.oy) / (v.videoHeight * f.s);
   const hit = boxes.filter(b => b.kind === "switch").find(b => x >= b.box[0] && x <= b.box[0] + b.box[2] && y >= b.box[1] && y <= b.box[1] + b.box[3]);
   if (!hit) return;
+  if (step < 0) return verify(hit);
   sel = { id: keyId(hit), key: hit.gang_count > 1 ? `${hit.gang_index + 1}/${hit.gang_count}` : "1구",
           guess: hit.guess?.[0]?.label, device: hit.guess?.[0]?.device };
   before();
 });
 
-start().catch(e => msg.textContent = "카메라를 열 수 없습니다: " + e.message);
+// ---------- lights: boxes in view, link lines, arrows to remembered lights off screen
+const pct = p => Math.round(p * 100) + "%";
+function linkText(l) {
+  if (l.unseen) return "✓ 보이는 광원 아님";
+  const where = l.light != null ? ` #${l.light}` : " (화면 밖)";
+  return `${l.verified ? "✓ " : ""}${l.label}${where} ${pct(l.p)}${l.check ? " · 확인 필요" : ""}`;
+}
+function toScreen(f, box) {
+  const [x, y, w, h] = box;
+  return [f.ox + (x + w / 2) * v.videoWidth * f.s, f.oy + (y + h / 2) * v.videoHeight * f.s];
+}
+function drawLights(f, d) {
+  for (const l of lights) {
+    if (!l.box) continue;
+    const [x, y, w, h] = l.box;
+    const X = f.ox + x * v.videoWidth * f.s, Y = f.oy + y * v.videoHeight * f.s;
+    g.lineWidth = 2 * d; g.strokeStyle = COLOR.light; g.setLineDash(l.est ? [4 * d, 4 * d] : []);   // dashed: not found, measured where it was
+    g.beginPath(); g.roundRect(X, Y, w * v.videoWidth * f.s, h * v.videoHeight * f.s, 8 * d); g.stroke(); g.setLineDash([]);
+    const t = `#${l.id} ${l.label}${l.on == null ? "" : l.on ? " · 켜짐" : " · 꺼짐"}`;
+    const tw = g.measureText(t).width + 12 * d;
+    g.fillStyle = COLOR.light; g.beginPath(); g.roundRect(X, Y + h * v.videoHeight * f.s + 4 * d, tw, 20 * d, 6 * d); g.fill();
+    g.fillStyle = "#111"; g.fillText(t, X + 6 * d, Y + h * v.videoHeight * f.s + 18 * d);
+  }
+  for (const b of boxes) {
+    const L = b.link && b.link.light != null ? lights.find(l => l.id === b.link.light) : null;
+    if (!L) continue;
+    const [kx, ky] = toScreen(f, b.box), col = b.link.check ? COLOR.check : COLOR.switch;
+    if (L.box) {                                    // both in view: a line
+      const [lx, ly] = toScreen(f, L.box);
+      g.strokeStyle = col; g.lineWidth = 2.5 * d; g.setLineDash(b.link.verified ? [] : [8 * d, 6 * d]);
+      g.beginPath(); g.moveTo(kx, ky); g.lineTo(lx, ly); g.stroke(); g.setLineDash([]);
+    } else if (L.dir && ori) {                      // light off screen: an arrow at the edge toward it
+      const dyaw = ((L.dir[0] - ori.yaw + 540) % 360) - 180, dp = L.dir[1] - ori.pitch;
+      let ax = -dyaw, ay = -dp; const n = Math.hypot(ax, ay) || 1; ax /= n; ay /= n;
+      const m = 40 * d, cx = f.W / 2, cy = f.H / 2;
+      const k = Math.min((f.W / 2 - m) / Math.abs(ax || 1e-6), (f.H / 2 - m) / Math.abs(ay || 1e-6));
+      const px = cx + ax * k, py = cy + ay * k;
+      g.strokeStyle = col; g.lineWidth = 2 * d; g.setLineDash([6 * d, 6 * d]);
+      g.beginPath(); g.moveTo(kx, ky); g.lineTo(px, py); g.stroke(); g.setLineDash([]);
+      const ang = Math.atan2(ay, ax);
+      g.fillStyle = col; g.beginPath();
+      g.moveTo(px + Math.cos(ang) * 14 * d, py + Math.sin(ang) * 14 * d);
+      g.lineTo(px + Math.cos(ang + 2.5) * 12 * d, py + Math.sin(ang + 2.5) * 12 * d);
+      g.lineTo(px + Math.cos(ang - 2.5) * 12 * d, py + Math.sin(ang - 2.5) * 12 * d); g.fill();
+      const t = `#${L.id} ${L.label}`, tw = g.measureText(t).width + 12 * d;
+      const tx = Math.min(Math.max(px - tw / 2, 8 * d), f.W - tw - 8 * d), ty = Math.min(Math.max(py - 34 * d, 8 * d), f.H - 28 * d);
+      g.beginPath(); g.roundRect(tx, ty, tw, 20 * d, 6 * d); g.fill(); g.fillStyle = "#111"; g.fillText(t, tx + 6 * d, ty + 14 * d);
+    }
+  }
+}
+
+const memEl = document.getElementById("mem"), memList = document.getElementById("memList");
+let memSig = "";
+function renderMem() {
+  const linked = new Set(boxes.filter(b => b.link && b.link.light != null && (b.link.check || (vsel && b.id === vsel.id))).map(b => b.link.light));
+  const sig = JSON.stringify([lights.map(l => [l.id, l.on, !!l.box, l.label, l.thumb?.length]), [...linked], vsel?.id]);
+  if (sig === memSig) return; memSig = sig;
+  memEl.classList.toggle("on", lights.length > 0);
+  memList.innerHTML = lights.map(l => `<div class="it${linked.has(l.id) ? " hl" : ""}">${l.thumb ? `<img src="${l.thumb}">` : "<img>"}
+    <div><b>#${l.id}</b> ${l.label}<div class="st">${l.on == null ? "상태 모름" : l.on ? "켜짐" : "꺼짐"}${l.box ? " · 화면 안" : ""}</div></div></div>`).join("")
+    + (boxes.some(b => b.link?.check) ? `<div class="tip">주황 키는 탭해서 눌러 보세요</div>` : "");
+}
+document.getElementById("resetMem").onclick = async () => {
+  await fetch("/reset", { method: "POST", headers: hdr(), body: "{}" }); lights = []; memSig = ""; renderMem();
+};
+const hdr = () => ({ "Content-Type": "application/json", "X-Session": SESSION, "X-Room": room });
+
+// ---------- weak link: press the key, then show the lights; the one that changed is the link
+let vsel = null;
+function verify(b) {
+  vsel = { id: b.id, key: b.gang_count > 1 ? `${b.gang_index + 1}/${b.gang_count}` : "1구", link: b.link };
+  step = 10;
+  const known = lights.filter(l => l.on != null);
+  show("확인 1/2", `이 키(${vsel.key})를 한 번 누르세요`,
+       known.length ? `지금 예상: ${linkText(b.link)} · 비교할 광원 ${known.map(l => "#" + l.id).join(", ")}`
+                    : "먼저 방의 광원을 한 번 비춰 두면, 누른 뒤 무엇이 바뀌었는지 비교할 수 있습니다.",
+       [["눌렀어요", pressed, true], ["닫기", close, false]]);
+}
+async function pressed() {
+  await fetch("/press", { method: "POST", headers: hdr(), body: JSON.stringify({ action: "start", key: vsel.id }) });
+  step = 11;
+  show("확인 2/2", "이제 광원 쪽을 비춰 주세요", "켜짐·꺼짐이 바뀐 광원을 찾는 중…",
+       [["바뀐 게 없어요", async () => { await fetch("/press", { method: "POST", headers: hdr(), body: JSON.stringify({ action: "none" }) }); }, false], ["취소", close, false]]);
+}
+function onPress() {
+  if (step !== 11 || !press || press.key !== vsel?.id) return;
+  if (press.status === "found") {
+    const L = lights.find(l => l.id === press.light);
+    step = 12;
+    show("결과", `#${press.light} ${L ? L.label : "광원"}이(가) ${press.change === "off_to_on" ? "켜졌습니다" : "꺼졌습니다"}`,
+         "", [["다른 키 확인", close, true]]);
+    panel.querySelector(".sub").innerHTML = `<span class="ok">이 키 → #${press.light} 연결 확정 · 신뢰도 95%</span>`;
+    panel.querySelector(".sub").style.display = "";
+  } else if (press.status === "none") {
+    step = 12;
+    show("결과", "본 광원은 그대로입니다", "", [["다른 키 확인", close, true]]);
+    panel.querySelector(".sub").innerHTML = `<span class="ng">이 키 → 보이는 광원 아님 (환풍기나 다른 방 장치일 수 있음)</span>`;
+    panel.querySelector(".sub").style.display = "";
+  }
+}
+
+const qp = new URLSearchParams(location.search).get("photos");
+if (qp) fromPhotos(qp.split(",")).catch(e => msg.textContent = "사진을 열 수 없습니다: " + e.message);
+else start().catch(e => msg.textContent = "카메라를 열 수 없습니다: " + e.message + " · 아래 '사진'으로 시험할 수 있습니다");
 draw(); loop(); info(); setInterval(info, 15000);
 </script>
 </body>

@@ -8,6 +8,8 @@ paths:
   detector_weights: models/detector-yolo11n-640-synth.pt   # git-ignored; see reports/yolo11n-640-synth.md
   effect_weights: models/effect-check-v1.pt                 # git-ignored
   prior: linker/prior.json
+  light_base: models/yolov8s-worldv2.pt      # git-ignored; Ultralytics release, open vocabulary
+  light_weights: models/lights-yoloworld-v2s.pt   # git-ignored; built by lights/make_finder.py
 
 detector:
   # The three control kinds of data-model.md. The order is the YOLO class id.
@@ -46,6 +48,37 @@ linker:
   unused_p: 0.3             # chance that a listed device is run by a switch elsewhere
   label_weight: {certain: 1.0, likely: 0.8, guess: 0.5}
   plate_gap: 1.0            # keys closer than this many key widths are on one plate
+
+lights:
+  # Stand-in light finder until real light photos are labelled: YOLO-World with fixed prompts.
+  # Each prompt maps to a device class of the linker.
+  prompts:
+    ceiling light: ceiling_light
+    light fixture: ceiling_light
+    pendant light: pendant_light
+    downlight: downlight
+    wall light: wall_light
+    floor lamp: floor_lamp
+    desk lamp: floor_lamp
+    lamp: floor_lamp
+  conf: 0.15
+  max_control_overlap: 0.2   # a light box that covers a control this much is the control itself
+  near_control: 1.0          # a light centred within this many control sizes of a control is its lamp's glow
+  min_area: 0.0015           # share of the frame; smaller boxes are noise
+  min_link_p: 0.08           # a key links to a light only when the chance is at least this
+  kind_trust: 0.7            # how far the finder's kind of light is trusted; the rest counts any light
+  memory:                    # lights seen while the camera moves around the room
+    min_hits: 2              # frames a light must be seen in before it counts (YOLO-World is noisy)
+    same_deg: 12             # with the phone's direction: two sightings this close are one light
+    same_iou: 0.3            # without it: overlap with the box where the light was last seen
+    max_lights: 12
+    same_view: 0.3           # without the direction: edge-layout match that means "back at the same view" (other views ~0.0-0.1)
+  state:                     # is a remembered light on? brightest 10% of its box against the frame median
+    on_ratio: 1.6
+    change_frames: 2         # frames a changed state must hold after a press
+    new_light_jump: 1.8      # a light first seen lit after a press counts when the picture got this much brighter
+  verify_below: 0.3          # links weaker than this ask for a press: press the key, then show the lights
+  verified_p: 0.95           # link confidence once a press changed that light
 
 effect_check:
   lamp_min: 0.5             # a lamp crop counts as changed above this
