@@ -1,0 +1,8 @@
+data/
+runs/
+models/
+*.pt
+__pycache__/
+.pytest_cache/
+*.log
+demo/_test/

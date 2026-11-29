@@ -1,0 +1,122 @@
+{
+ "branch": "yolo11n-640-touch2x",
+ "date": "2026-11-29",
+ "requirements": [
+  "FR-01"
+ ],
+ "dataset_commit": "7b4e9d7",
+ "previous_card_dataset_commit_correction": {
+  "card": "reports/yolo11n-640-synth.json",
+  "says": "1111830",
+  "should_be": "74d5a12"
+ },
+ "protocol_notes": [
+  "val = 10% of team revise bursts (hash of burst id); team eval only in images/test, scored once per model after training",
+  "ajm-touch training photos used twice (oversample)",
+  "roboflow-switch-3inct excluded",
+  "synthetic seeds 21-40 in training",
+  "run stopped by hand during epoch 57; best.pt = epoch 50; optimizer stripped"
+ ],
+ "detector": {
+  "model": "yolo11n",
+  "imgsz": 640,
+  "epochs_planned": 60,
+  "epochs_run": 56,
+  "best_epoch": 50,
+  "device": "mps",
+  "weights": "models/detector-yolo11n-640-touch2x.pt",
+  "train": {
+   "team_images": 1940,
+   "team_boxes": 3836,
+   "ajm_touch_images": 88,
+   "ajm_touch_boxes": 200,
+   "synthetic_scenes": 837,
+   "synthetic_crops": 837
+  },
+  "val": {
+   "images": 226,
+   "boxes": 465,
+   "best": {
+    "map50": 0.805,
+    "map50_95": 0.548,
+    "score": 0.5739
+   }
+  },
+  "test": {
+   "images": 582,
+   "boxes": 1279,
+   "settings": "conf 0.001, IoU 0.7, Ultralytics val",
+   "all": {
+    "precision": 0.837,
+    "recall": 0.76,
+    "map50": 0.809,
+    "map50_95": 0.536
+   },
+   "switch": {
+    "precision": 0.879,
+    "recall": 0.704,
+    "map50": 0.792,
+    "map50_95": 0.504
+   },
+   "toggle": {
+    "precision": 0.838,
+    "recall": 0.735,
+    "map50": 0.802,
+    "map50_95": 0.527
+   },
+   "power_strip": {
+    "precision": 0.796,
+    "recall": 0.841,
+    "map50": 0.835,
+    "map50_95": 0.577
+   },
+   "ajm_touch_subset": {
+    "images": 13,
+    "boxes": 30,
+    "precision": 0.776,
+    "recall": 0.767,
+    "map50": 0.798,
+    "map50_95": 0.336
+   }
+  },
+  "inference_ms": 1.9
+ },
+ "previous_model_same_test": {
+  "weights": "models/detector-yolo11n-640-synth.pt",
+  "all": {
+   "precision": 0.865,
+   "recall": 0.74,
+   "map50": 0.796,
+   "map50_95": 0.539
+  },
+  "switch": {
+   "precision": 0.869,
+   "recall": 0.666,
+   "map50": 0.743,
+   "map50_95": 0.469
+  },
+  "toggle": {
+   "precision": 0.869,
+   "recall": 0.724,
+   "map50": 0.798,
+   "map50_95": 0.545
+  },
+  "power_strip": {
+   "precision": 0.856,
+   "recall": 0.831,
+   "map50": 0.845,
+   "map50_95": 0.602
+  },
+  "ajm_touch_subset": {
+   "precision": 0.045,
+   "recall": 0.067,
+   "map50": 0.007,
+   "map50_95": 0.002
+  }
+ },
+ "regression": {
+  "verdict": "needs a decision: recall better for every kind, precision lower for toggle and power_strip",
+  "adopted": true,
+  "adopted_note": "settings.yaml paths.detector_weights switched on 2026-11-29 at the user's request"
+ }
+}
