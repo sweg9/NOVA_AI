@@ -108,4 +108,4 @@ On the same seeds, it reports "lamp in view" for 27 of 66 in-view changes, again
   - The wall light can sit over the door frame.
   - Room types are uneven: 56% kitchen.
   - Fix these in the generator before the next render.
-- **Not done yet:** `model-regression` (A-06) and `release-gate`.
+- **Superseded (2026-11-29):** this detector was replaced by `yolo11n-640-touch2x`. The regression check against it is in `reports/yolo11n-640-touch2x.md` section 5, and `release-gate` ran before both branches were merged into main.
