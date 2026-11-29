@@ -10,6 +10,7 @@ paths:
   prior: linker/prior.json
   light_base: models/yolov8s-worldv2.pt      # git-ignored; Ultralytics release, open vocabulary
   light_weights: models/lights-yoloworld-v2s.pt   # git-ignored; built by lights/make_finder.py
+  outlet_weights: models/outlets-yoloworld-v2s.pt   # git-ignored; built by lights/make_finder.py --outlets
 
 detector:
   # The three control kinds of data-model.md. The order is the YOLO class id.
@@ -91,3 +92,21 @@ effect_check:
   spot:                     # finding the lamp that changed when no lamp box is known
     min_rise: 0.12
     min_lit: 0.45
+
+video:                       # demo/video_run.py: a recorded walk through the room, through the demo pipeline
+  fps: 15                    # frames analysed per second of video
+  long_side: 960             # frames are scaled to this before analysis
+  light_every: 3             # run the light and outlet finders on every n-th frame
+  fast: 4                    # speed-up where no control, outlet or light is in view
+  pad_s: 0.7                 # seconds of normal speed kept around anything in view
+  min_fast_s: 1.5            # shorter quiet stretches stay at normal speed
+  control_conf: 0.3
+  outlet_conf: 0.2
+  outlet_prompts: [power outlet, wall socket, electrical outlet]
+  key_change_frames: 2       # analysed frames a key's lamp must hold its new state to count as a press
+  key_on: 1.8                # NX key lamp: brightest pixels of the key against the plate around it
+  key_off: 1.3
+  key_flat: 1.4              # a key lamp flip while the whole picture changed this much is the room light, not a press
+  press_window_s: 25         # a press not followed by a light change within this is dropped
+  busy_light_conf: 0.3       # what keeps normal speed: lights and outlets found at least this sure
+  busy_outlet_conf: 0.3
