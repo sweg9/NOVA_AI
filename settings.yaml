@@ -5,7 +5,7 @@ paths:
   synthetic_root: ../synthetic/evidence     # synthetic before/after renders (synthetic/synth_evidence.py)
   build_dir: data/yolo                      # generated, git-ignored
   effect_cache: data/effect_cache           # generated, git-ignored
-  detector_weights: models/detector-yolo11n-640-synth.pt   # git-ignored; see reports/yolo11n-640-synth.md
+  detector_weights: models/detector-yolo11n-640-touch2x.pt # git-ignored; see reports/yolo11n-640-touch2x.md
   effect_weights: models/effect-check-v1.pt                 # git-ignored
   prior: linker/prior.json
   light_base: models/yolov8s-worldv2.pt      # git-ignored; Ultralytics release, open vocabulary
