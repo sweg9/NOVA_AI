@@ -14,6 +14,12 @@ detector:
   classes: [switch, toggle, power_strip]
   # roboflow-switch-3inct boxes the whole plate, not the key.
   exclude_folders: [roboflow-switch-3inct]
+  # Folders whose training photos are used more than once (copies per photo).
+  # ajm-touch: the NX touch panels of the dormitory rooms, new and still few.
+  oversample: {ajm-touch: 2}
+  # Model choice never sees the team eval split: val is this share of the revise bursts.
+  # The eval split goes to images/test and is scored once, after training.
+  val_share: 0.1
   synthetic_crop_zoom: [2, 5]     # a synthetic crop is this many plate widths wide
   train:
     model: yolo11n.pt
@@ -23,6 +29,7 @@ detector:
     batch: 16
     workers: 2
     device: mps
+    run_name: yolo11n-640-touch2x
   predict:
     conf: 0.3
 

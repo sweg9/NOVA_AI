@@ -6,7 +6,10 @@ Usage (from the repo root):
 Classes are the three control kinds of the team dataset: switch, toggle, power_strip.
 Boxes are the moving part (`bbox`), not the plate.
 
-Split: team records keep their own split (revise -> train, eval -> val).
+Split: model choice never sees the team eval split.
+- revise: whole bursts go to val (share `val_share`, fixed by a hash of the burst id), the rest to train.
+- eval: images/test, scored once after training.
+- Folders in `oversample` have each training photo linked that many times.
 Synthetic scenes go to train, except the last seed folder, which is a synthetic val set
 kept apart in val_syn so the real val score is not mixed with it.
 
@@ -16,6 +19,7 @@ Left out:
 """
 
 import argparse
+import hashlib
 import json
 import random
 from collections import Counter
@@ -31,6 +35,15 @@ from settings import S, path   # noqa: E402
 CLASSES = S["detector"]["classes"]
 SKIP_SOURCES = set(S["detector"]["exclude_folders"])
 ZOOM = S["detector"]["synthetic_crop_zoom"]
+OVERSAMPLE = S["detector"].get("oversample") or {}
+VAL_SHARE = S["detector"]["val_share"]
+
+
+def team_split(r):
+    if r.get("split") == "eval":
+        return "test"
+    key = r.get("burst") or r["image_id"]
+    return "val" if int(hashlib.md5(key.encode()).hexdigest(), 16) % 1000 < VAL_SHARE * 1000 else "train"
 
 
 def yolo_line(kind, box):
@@ -68,14 +81,18 @@ def team(dataset, out, stats):
             if img is None:
                 stats["team_missing_image"] += 1
                 continue
-            split = "val" if r.get("split") == "eval" else "train"
+            split = team_split(r)
             lines = [l for c in r.get("controls") or [] if c.get("bbox") and c.get("kind") in CLASSES
                      for l in [yolo_line(c["kind"], c["bbox"])] if l]
-            name = f"{folder.name}__{r['image_id']}"
-            link(img, out / "images" / split / f"{name}{img.suffix.lower()}")
-            write(out, split, name, lines)
-            stats[f"team_{split}_images"] += 1
-            stats[f"team_{split}_boxes"] += len(lines)
+            copies = OVERSAMPLE.get(folder.name, 1) if split == "train" else 1
+            for k in range(copies):
+                name = f"{folder.name}__{r['image_id']}" + (f"__copy{k}" if k else "")
+                link(img, out / "images" / split / f"{name}{img.suffix.lower()}")
+                write(out, split, name, lines)
+                stats[f"team_{split}_images"] += 1
+                stats[f"team_{split}_boxes"] += len(lines)
+                if copies > 1:
+                    stats[f"oversampled_{folder.name}_{split}_images"] += 1
 
 
 def synthetic(root, out, stats, crops_per_scene=1):
@@ -143,7 +160,7 @@ def main():
     synthetic(a.synthetic, out, stats)
     root = out.resolve()
     (out / "data.yaml").write_text(
-        f"path: {root}\ntrain: images/train\nval: images/val\n"
+        f"path: {root}\ntrain: images/train\nval: images/val\ntest: images/test\n"
         f"names:\n" + "".join(f"  {i}: {n}\n" for i, n in enumerate(CLASSES)))
     (out / "data_syn.yaml").write_text(
         f"path: {root}\ntrain: images/train\nval: images/val_syn\n"
