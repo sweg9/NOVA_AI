@@ -30,6 +30,12 @@ detector:
     workers: 2
     device: mps
     run_name: yolo11n-640-touch2x
+    # detector/stop_on_plateau.py: stop a run whose val score has stopped rising, before `epochs`.
+    # Ultralytics' own `patience` waits longer; this keeps the machine free sooner.
+    plateau:
+      min_epochs: 20         # never stop before this (warm-up and early noise)
+      flat_epochs: 8         # stop after this many epochs without a new best
+      min_gain: 0.002        # a new best must beat the old one by this much
   predict:
     conf: 0.3
 
