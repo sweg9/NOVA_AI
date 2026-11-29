@@ -82,7 +82,12 @@ Val score (0.1·mAP50 + 0.9·mAP50-95) on the test split: old 0.565, new 0.563.
 | power_strip precision | 0.856 | 0.796 | worse |
 
 - **Verdict: needs a decision.** Recall is better for every kind, and the dormitory panels are found for the first time. Precision is lower for toggles and power strips.
-- Adopted on 2026-11-29 at the user's request: `paths.detector_weights` in `settings.yaml` now points to this model.
+- **Decision (2026-11-29, branch owner): accepted with a known precision loss.** By the `model-regression` rule alone (not worse on every measure), the verdict would be reject. It is overridden on purpose:
+  - Without this model the dormitory touch panels are not found at all: switch mAP50 0.007 → 0.798 on `ajm-touch`.
+  - Recall is better for every kind.
+  - The cost is precision: toggles −0.031 and power strips −0.060.
+- `paths.detector_weights` in `settings.yaml` now points to this model. `models/detector-yolo11n-640-synth.pt` is kept, so the switch can be undone in one line.
+- Follow-up before the next detector version: count the false toggle and power-strip boxes on the dorm footage, and re-tune `detector.predict.conf`. The footage stays outside the repo (C-05).
 - `detector.predict.conf` (0.3) was not re-tuned for the new model.
 
 ## Limits
