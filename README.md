@@ -47,5 +47,5 @@ python lights/train/hard_neg.py write --v2 && python lights/train/hard_neg.py tr
 python lights/train/hard_neg.py compare 0.4 --v2
 ```
 
-Settings are in `settings.yaml` (C-12). Weights go in `models/` and are git-ignored.
+Settings are in `settings.yaml` (C-12). Weights go in `models/`. The trained ones are in Git LFS (`git lfs pull` after cloning); base weights from Ultralytics are git-ignored and download on first use.
 Synthetic renders: `synthetic/run_par.sh` with Blender 5.2.

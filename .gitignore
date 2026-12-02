@@ -1,7 +1,14 @@
 data/
 runs/
-models/
+models/*
 *.pt
+# trained weights are kept, in Git LFS (.gitattributes); base weights from Ultralytics stay out
+!models/detector-yolo11n-640-touch2x.pt
+!models/detector-yolo11n-640-synth.pt
+!models/light-yolo11n-hn2.pt
+!models/effect-check-v1.pt
+!models/lights-yoloworld-v2s.pt
+!models/outlets-yoloworld-v2s.pt
 __pycache__/
 .pytest_cache/
 *.log
