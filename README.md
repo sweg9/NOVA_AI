@@ -16,9 +16,9 @@ guesses = engine.link_guess(controls, "living_room")
 | Call | Now |
 |---|---|
 | `detect_controls`, `link_guess`, `is_clear`, `measure_change`, `find_people`, `plan_press` | Work. `detect_controls` and `find_people` need their weights in `models/` (git-ignored) and raise `EngineError` without them, so a missing model never reads as "nothing there" |
-| `check_effect` | The brightness measure for `light` (lamp area, then the whole frame as the second check). `fan` answers `unsure` until `check.fan` thresholds are measured. With `check.learned: true` the learned MobileNet check (`paths.effect_weights`) is the main check of a light. Off: on 12 real pairs from the demo video it scored 6 against the brightness measure's 8 (`reports/effect-check-v1-real.md`) |
+| `check_effect` | The brightness measure for `light` (lamp area, then the whole frame as the second check). `fan` answers `unsure` until `check.fan` thresholds are measured. With `check.learned: true` the learned MobileNet check (`paths.effect_weights`) is the main check of a light |
 | `detect_devices` | The demo room's ceiling-light detector (`models/light-yolo11n-hn2.pt` from the `models-lfs` branch), its class `ceiling_light` named `light` through `devices.types` |
-| `read_state` | YOLO11n-cls for wall switches (`models/state-yolo11n-cls.pt`, `state/train.py`): 40 of 42 held-out keys right (`reports/state-yolo11n-cls.md`). Other kinds stay `unknown` |
+| `read_state` | YOLO11n-cls for wall switches (`models/state-yolo11n-cls.pt`, trained by `state/train.py`). Other kinds stay `unknown` |
 | `refind_control` | By kind and place: the same kind whose center moved at most `refind.max_shift`. There are no picture fingerprints (DINOv2 was dropped on 2026-12-03) |
 
 `ai_engine.testing.FakeEngine` answers from a script for the enclave program's tests. The package installs alone with `pip install .` (add `[models]` for YOLO); `python -m pytest` runs its tests without model files.

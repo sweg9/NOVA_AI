@@ -97,5 +97,5 @@ def test_the_state_classifier_reads_held_out_keys():
         r = e.read_state(crop, "switch")
         total += 1
         right += r.state == f.parent.name
-    assert total == 42 and right >= 39  # 40 of 42 when trained; unknown counts as wrong
+    assert total == 42 and right >= 39  # unknown counts as wrong
     assert e.read_state(crop, "toggle").state == "unknown"  # trained on switches only

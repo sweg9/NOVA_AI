@@ -1,6 +1,6 @@
 """M-S1b: the on/off state classifier of a wall switch (FR-01), a YOLO11n-cls on the key crop.
 
-    python state/train.py            # crops, split, train, score on test; prints the numbers for the model card
+    python state/train.py            # crops, split, train, score on test
 
 Data: every switch in the private dataset (`paths.dataset_root`) whose label has a `state` of on or off
 (the team's own photos: ajm-touch, hjw, lgh). Each crop is the key's box grown by `state.margin` on each
