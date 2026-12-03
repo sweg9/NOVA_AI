@@ -13,7 +13,7 @@ paths:
   state_weights: null                       # M-S1b, planned
   devices_weights: null                     # M-S2, planned
   people_weights: models/yolo11s.pt         # pretrained COCO YOLO, git-ignored; FR-10 needs it
-  fingerprint_weights: null                 # DINOv2 small, planned
+  fingerprint_weights: null                 # DINOv2 small as TorchScript: python -m ai_engine.fingerprint --export models/fingerprint-dinov2s.pt
 
 synthetic:
   blender: null             # Blender executable; null = $BLENDER, then `blender` on PATH, then the macOS app
@@ -87,11 +87,14 @@ devices:
   conf: 0.5
 
 check:
+  learned: false            # true: the M-S5 MobileNet (paths.effect_weights) is the main check of a light
   light:
     upper: 0.25             # lamp area brightness change (0 to 1) for yes
     lower: 0.05             # at or below it: no
     scene_upper: 0.08       # the same for the whole frame, the second check
     scene_lower: 0.02
+    learned_yes: 0.6        # M-S5 learned check: P(turned as asked) for yes
+    learned_no: 0.6         # P(no change) for no; between both: unsure
   fan:
     upper: null             # motion change; to be measured on the demo fan, unsure until then
     lower: null

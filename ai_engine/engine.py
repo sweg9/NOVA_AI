@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import images
+from . import effect, fingerprint, images
 from .link import ROOMS, Prior, plates
 from .planner import PLANNERS
 from .results import (Actuator, ChangeResult, CheckResult, ClearResult, ControlBox, DeviceBox,
@@ -103,9 +103,20 @@ class Engine:
         models["state"] = yolo(file("state", "paths.state_weights"))
         models["devices"] = yolo(file("devices", "paths.devices_weights"))
         models["people"] = yolo(file("people", "paths.people_weights"))
-        if _get(settings, "paths.fingerprint_weights") is not None:
-            raise EngineError("paths.fingerprint_weights is set, but DINOv2 fingerprints are not built yet; set it to null")
-        models["fingerprint"] = None
+        def torch_model(loader, p):
+            if p is None:
+                return None
+            try:
+                return loader(p, device)
+            except Exception as e:   # a broken file fails the load, not a run (A-04)
+                raise EngineError(f"could not load {p.name}: {e}") from e
+
+        models["fingerprint"] = torch_model(fingerprint.load, file("fingerprint", "paths.fingerprint_weights"))
+        learned = _get(settings, "check.learned", False)
+        models["effect"] = torch_model(effect.load, file("effect", "paths.effect_weights")) if learned else None
+        if learned:
+            _get(settings, "check.light.learned_yes")
+            _get(settings, "check.light.learned_no")
         prior = file("prior", "paths.prior")
         floor = _get(settings, "linker.floor")
         alpha = _get(settings, "linker.alpha")
@@ -213,10 +224,17 @@ class Engine:
         return out
 
     def fingerprint(self, crop):
-        """A vector to tell one control from another (FR-01, FR-09). None until DINOv2 is built:
-        the hub then stores no fingerprint."""
+        """A vector to tell one control from another (FR-01, FR-09): DINOv2-small, length 1. None while
+        `paths.fingerprint_weights` is null: the hub then stores no fingerprint."""
         images.check_image(crop, "crop")
-        return None
+        m = self._m["fingerprint"]
+        if m is None:
+            return None
+        try:
+            vector = fingerprint.embed(m, crop, _get(self.s, "engine.device", "cpu"))
+        except Exception as e:
+            raise EngineError(f"the fingerprint model failed: {e}") from e
+        return Fingerprint(vector=vector, model=str(self.s["paths"]["fingerprint_weights"]))
 
     # ---------- S2
 
@@ -276,6 +294,18 @@ class Engine:
             second, second_conf = _decide(room, t["scene_upper"], t["scene_lower"])
             word = "brighter" if action == "on" else "darker"
             why = [f"lamp area {dev:.0%} {word}", f"room {room:.0%} {word}"]
+            if self._m.get("effect") is not None:   # M-S5 learned: main; the lamp-area measure: second
+                lamp, _scene = self._learned(before[0], after[-1], device_box)
+                want = lamp[1] if action == "on" else lamp[2]
+                measures.update(learned_turned=want, learned_none=lamp[0])
+                second, second_conf = main, main_conf
+                if want >= t["learned_yes"]:
+                    main, main_conf = "yes", _clip01(want)
+                elif lamp[0] >= t["learned_no"]:
+                    main, main_conf = "no", _clip01(lamp[0])
+                else:
+                    main, main_conf = "unsure", _clip01(1 - max(want, lamp[0]))
+                why = [f"learned check: turned {action} {want:.2f}, no change {lamp[0]:.2f}", why[0]]
         elif device_type == "fan":
             t = self.s["check"]["fan"]
             motion = sign * (self._motion([images.crop(f, device_box) for f in after])
@@ -295,6 +325,13 @@ class Engine:
         disagree = main in ("yes", "no") and second in ("yes", "no") and main != second
         return CheckResult(main=main, second=second, answer=answer, disagree=disagree, measures=measures,
                            confidence=_clip01(conf), reason="; ".join(why))
+
+    def _learned(self, before, after, device_box):
+        try:
+            return effect.probabilities(self._m["effect"], before, after, device_box,
+                                        _get(self.s, "engine.device", "cpu"))
+        except Exception as e:
+            raise EngineError(f"the learned effect check failed: {e}") from e
 
     @staticmethod
     def _brightness(before, after):
@@ -360,6 +397,6 @@ class Engine:
         out = {}
         for name, p in sorted(self._files.items()):
             out[name] = f"{p.name} sha256:{hashlib.sha256(p.read_bytes()).hexdigest()[:12]}"
-        for name in ("detector", "state", "devices", "people", "fingerprint"):
+        for name in ("detector", "state", "devices", "people", "fingerprint", "effect"):
             out.setdefault(name, "not trained")
         return out
