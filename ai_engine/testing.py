@@ -54,9 +54,6 @@ class FakeEngine:
     def link_guess(self, controls, room):
         return self._answer("link_guess", (controls, room), [])
 
-    def fingerprint(self, crop):
-        return self._answer("fingerprint", (crop,), None)
-
     def measure_change(self, before, after):
         return self._answer("measure_change", (before, after), EngineError("nothing scripted for measure_change"))
 

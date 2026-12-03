@@ -18,7 +18,7 @@ SETTINGS = yaml.safe_load((ROOT / "settings.yaml").read_text())
 
 def settings(**paths):
     s = copy.deepcopy(SETTINGS)
-    s["paths"].update(detector_weights=None, people_weights=None)
+    s["paths"].update(detector_weights=None, people_weights=None, devices_weights=None, state_weights=None)
     s["paths"].update(paths)
     return s
 
@@ -107,7 +107,6 @@ def test_bad_images_raise_value_error(engine):
 def test_not_trained_answers(engine):
     assert engine.read_state(img(), "switch").state == "unknown"
     assert engine.detect_devices(img()) == []
-    assert engine.fingerprint(img()) is None
 
 
 def test_missing_detectors_fail_instead_of_answering_empty(engine):
@@ -252,60 +251,22 @@ class Detects(Engine):
 SAVED = SavedControl(kind="switch", box=(0.40, 0.30, 0.45, 0.40))
 
 
-def test_refind_needs_a_fingerprint_by_default():
+def test_refind_by_place():
+    """FR-09: the same kind near the saved box is the control; there are no fingerprints."""
     e = Detects([switch((0.41, 0.31, 0.46, 0.41))])
     r = e.refind_control(img(), SAVED)
-    assert not r.found and "no fingerprint" in r.reason
-
-
-def test_refind_by_place_when_allowed():
-    e = Detects([switch((0.41, 0.31, 0.46, 0.41))])
-    e.s["refind"]["require_fingerprint"] = False
-    r = e.refind_control(img(), SAVED)
-    assert r.found and r.box == (0.41, 0.31, 0.46, 0.41)
+    assert r.found and r.box == (0.41, 0.31, 0.46, 0.41) and r.similarity is None
 
 
 def test_refind_fails_when_nothing_is_near():
     e = Detects([switch((0.80, 0.30, 0.85, 0.40)),
                  ControlBox(kind="toggle", box=(0.40, 0.30, 0.45, 0.40), confidence=0.9, reason="x")])
-    e.s["refind"]["require_fingerprint"] = False
     assert not e.refind_control(img(), SAVED).found
 
 
-class Fingerprints(Detects):
-    """A Detects whose fingerprint call answers a fixed vector, as DINOv2 will."""
-
-    def __init__(self, found, vector):
-        super().__init__(found)
-        self.vector = vector
-
-    def fingerprint(self, crop):
-        return Fingerprint(vector=self.vector, model="test")
-
-
-def saved_with(vector):
-    return SavedControl(kind="switch", box=(0.40, 0.30, 0.45, 0.40),
-                        fingerprint=Fingerprint(vector=vector, model="test"))
-
-
-def test_refind_below_the_similarity_cancels():
-    """FR-09: similarity under fingerprint.similarity_to_refind (0.7) means not found."""
-    e = Fingerprints([switch((0.41, 0.31, 0.46, 0.41))], (0.6, 0.8))
-    r = e.refind_control(img(), saved_with((1.0, 0.0)))
-    assert not r.found and r.box is None and r.similarity == pytest.approx(0.6)
-    assert "looks different" in r.reason
-
-
-def test_refind_at_or_above_the_similarity_finds():
-    e = Fingerprints([switch((0.41, 0.31, 0.46, 0.41))], (0.8, 0.6))
-    r = e.refind_control(img(), saved_with((1.0, 0.0)))
-    assert r.found and r.similarity == pytest.approx(0.8) and r.box == (0.41, 0.31, 0.46, 0.41)
-
-
-def test_refind_threshold_comes_from_settings():
-    e = Fingerprints([switch((0.41, 0.31, 0.46, 0.41))], (0.8, 0.6))
-    e.s["fingerprint"]["similarity_to_refind"] = 0.9
-    assert not e.refind_control(img(), saved_with((1.0, 0.0))).found
+def test_refind_takes_the_one_that_overlaps_the_saved_box_most():
+    e = Detects([switch((0.44, 0.31, 0.49, 0.41)), switch((0.40, 0.30, 0.45, 0.40))])
+    assert e.refind_control(img(), SAVED).box == (0.40, 0.30, 0.45, 0.40)
 
 
 ACTUATORS = [Actuator(id="A1", region=(0.0, 0.0, 0.5, 1.0)), Actuator(id="A2", region=(0.5, 0.0, 1.0, 1.0))]

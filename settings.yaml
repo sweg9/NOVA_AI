@@ -10,10 +10,10 @@ paths:
   effect_weights: models/effect-check-v1.pt                 # git-ignored
   prior: linker/prior.json
   # Model files the Engine loads (ai_engine). null = not trained yet: the call answers safely.
-  state_weights: null                       # M-S1b, planned
-  devices_weights: null                     # M-S2, planned
+  state_weights: models/state-yolo11n-cls.pt   # M-S1b on/off classifier (state/train.py), git-ignored
+  state_work: data/state                    # crops and runs of state/train.py, git-ignored (C-05)
+  devices_weights: models/light-yolo11n-hn2.pt   # M-S2: the demo room's ceiling-light detector (main branch, reports/light-yolo11n-hn2.md), git-ignored
   people_weights: models/yolo11s.pt         # pretrained COCO YOLO, git-ignored; FR-10 needs it
-  fingerprint_weights: null                 # DINOv2 small as TorchScript: python -m ai_engine.fingerprint --export models/fingerprint-dinov2s.pt
 
 synthetic:
   blender: null             # Blender executable; null = $BLENDER, then `blender` on PATH, then the macOS app
@@ -70,13 +70,22 @@ engine:
 
 state:
   threshold: 0.7            # below it the state is unknown (A-03)
+  margin: 0.25              # the key box grown by this share on each side, as the enclave crops a control
+  kinds: [switch]           # the kinds it was trained on; others stay unknown
+  sources: [ajm-touch, hjw, lgh]           # internal folders with on/off labels
+  test_sessions: [ajm-touch-s05, lgh-s06, lgh-s07]   # scored once, never trained on
+  val_sessions: [ajm-touch-s04]            # chooses the epoch
+  train:
+    model: yolo11n-cls.pt   # ImageNet-pretrained YOLO11n classifier
+    imgsz: 128
+    epochs: 40
+    patience: 15
+    batch: 16
+    device: cpu
 
 clear:
   min_score: 0.5
   min_sharpness: 80         # variance of the Laplacian, 0 to 255 scale
-
-fingerprint:
-  similarity_to_refind: 0.7 # FR-09
 
 change:
   grid: 8                   # the region is split into grid x grid cells
@@ -84,7 +93,8 @@ change:
   threshold: 0.3            # share of changed cells for a clear change (C-08)
 
 devices:
-  conf: 0.5
+  conf: 0.4                 # the conf of the hard-negative comparison in reports/light-yolo11n-hn2.md
+  types: {ceiling_light: light}   # model class -> device type of data-model.md
 
 check:
   learned: false            # true: the M-S5 MobileNet (paths.effect_weights) is the main check of a light
@@ -103,8 +113,7 @@ people:
   conf: 0.25                # low on purpose: a missed person is worse than a cancelled press
 
 refind:
-  max_shift: 0.1            # the control's center may move this share of the image
-  require_fingerprint: true # FR-09: no press without a fingerprint match
+  max_shift: 0.1            # FR-09: re-found by place: the same kind, its center moved at most this share of the image
 
 press:
   planner: script           # motion planner (C-13): script now, a VLA model later

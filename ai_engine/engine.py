@@ -9,11 +9,11 @@ from pathlib import Path
 
 import numpy as np
 
-from . import effect, fingerprint, images
+from . import effect, images
 from .link import ROOMS, Prior, plates
 from .planner import PLANNERS
 from .results import (Actuator, ChangeResult, CheckResult, ClearResult, ControlBox, DeviceBox,
-                      EngineError, Fingerprint, Gang, LinkGuess, PersonBox, PressPlan,
+                      EngineError, Gang, LinkGuess, PersonBox, PressPlan,
                       RefindResult, SavedControl, StateResult)
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -111,7 +111,6 @@ class Engine:
             except Exception as e:   # a broken file fails the load, not a run (A-04)
                 raise EngineError(f"could not load {p.name}: {e}") from e
 
-        models["fingerprint"] = torch_model(fingerprint.load, file("fingerprint", "paths.fingerprint_weights"))
         learned = _get(settings, "check.learned", False)
         models["effect"] = torch_model(effect.load, file("effect", "paths.effect_weights")) if learned else None
         if learned:
@@ -126,11 +125,11 @@ class Engine:
             raise EngineError(f"press.planner {planner!r} is not one of {sorted(PLANNERS)}")
         for key in ("detector.predict.conf", "detector.predict.imgsz", "linker.plate_gap",
                     "state.threshold", "clear.min_score", "clear.min_sharpness",
-                    "fingerprint.similarity_to_refind", "change.threshold", "change.cell_min", "change.grid",
+                    "change.threshold", "change.cell_min", "change.grid",
                     "devices.conf", "check.light.upper", "check.light.lower",
                     "check.light.scene_upper", "check.light.scene_lower", "check.fan.upper",
                     "check.fan.lower", "people.conf", "refind.max_shift",
-                    "refind.require_fingerprint", "press.push_ms"):
+                    "press.push_ms"):
             _get(settings, key)
         models["planner"] = PLANNERS[planner](settings)
         return cls(settings, root, models, files)
@@ -175,6 +174,8 @@ class Engine:
             raise ValueError(f"unknown control kind {kind!r}")
         if self._m["state"] is None:
             return StateResult(state="unknown", confidence=0.0, reason="state classifier not trained")
+        if kind not in self.s["state"].get("kinds", KINDS):  # trained on wall switches only
+            return StateResult(state="unknown", confidence=0.0, reason=f"no state model for a {kind.replace('_', ' ')}")
         try:
             r = self._m["state"].predict(crop, verbose=False)[0]
             name, conf = r.names[int(r.probs.top1)], float(r.probs.top1conf)
@@ -223,19 +224,6 @@ class Engine:
                                         f"{cls.replace('_', ' ')} ({p:.2f})"))
         return out
 
-    def fingerprint(self, crop):
-        """A vector to tell one control from another (FR-01, FR-09): DINOv2-small, length 1. None while
-        `paths.fingerprint_weights` is null: the hub then stores no fingerprint."""
-        images.check_image(crop, "crop")
-        m = self._m["fingerprint"]
-        if m is None:
-            return None
-        try:
-            vector = fingerprint.embed(m, crop, _get(self.s, "engine.device", "cpu"))
-        except Exception as e:
-            raise EngineError(f"the fingerprint model failed: {e}") from e
-        return Fingerprint(vector=vector, model=str(self.s["paths"]["fingerprint_weights"]))
-
     # ---------- S2
 
     def measure_change(self, before, after):
@@ -261,11 +249,15 @@ class Engine:
                             reason=reason)
 
     def detect_devices(self, image):
-        """Devices in the region that changed (FR-02, M-S2). Empty until the model exists."""
+        """Devices in the region that changed (FR-02, M-S2). Empty while `paths.devices_weights` is null.
+        The model's class names become device types through `devices.types` (the demo's ceiling-light
+        detector says `ceiling_light`, which is a `light`)."""
         images.check_image(image, "image")
         if self._m["devices"] is None:
             return []
-        return [DeviceBox(type=name, box=box, confidence=score, reason=f"{name} found with score {score:.2f}")
+        types = self.s["devices"].get("types") or {}
+        return [DeviceBox(type=types.get(name, name), box=box, confidence=score,
+                          reason=f"{name.replace('_', ' ')} found with score {score:.2f}")
                 for name, box, score in self._boxes(self._yolo("devices", image, self.s["devices"]["conf"]), image)]
 
     # ---------- S5, S6
@@ -357,7 +349,9 @@ class Engine:
                 if name in PEOPLE]
 
     def refind_control(self, frame, saved):
-        """Find the saved control again at the press spot (FR-09)."""
+        """Find the saved control again at the press spot (FR-09): a detection of the same kind whose center
+        moved at most `refind.max_shift`, the one that overlaps the saved box most. By place only: there are
+        no fingerprints (DINOv2 was dropped on 2026-12-03)."""
         if not isinstance(saved, SavedControl):
             saved = SavedControl.model_validate(saved)
         r = self.s["refind"]
@@ -368,20 +362,8 @@ class Engine:
             return RefindResult(found=False, box=None, similarity=None, confidence=0.9,
                                 reason=f"no {saved.kind} near the saved place")
         best = max(near, key=lambda c: _iou(c.box, saved.box))
-        mine = self.fingerprint(images.crop(frame, best.box))
-        if mine is not None and saved.fingerprint is not None:
-            sim = mine.similarity(saved.fingerprint)
-            need = self.s["fingerprint"]["similarity_to_refind"]
-            if sim < need:
-                return RefindResult(found=False, box=None, similarity=sim, confidence=_clip01(1 - sim),
-                                    reason=f"the {saved.kind} near the saved place looks different ({sim:.2f} < {need})")
-            return RefindResult(found=True, box=best.box, similarity=sim, confidence=_clip01(min(sim, best.confidence)),
-                                reason=f"{saved.kind} found again (similarity {sim:.2f})")
-        if r["require_fingerprint"]:
-            return RefindResult(found=False, box=None, similarity=None, confidence=0.5,
-                                reason=f"a {saved.kind} is near the saved place, but no fingerprint to compare")
-        return RefindResult(found=True, box=best.box, similarity=None, confidence=_clip01(best.confidence * 0.8),
-                            reason=f"{saved.kind} found again by place only (no fingerprint)")
+        return RefindResult(found=True, box=best.box, similarity=None, confidence=_clip01(best.confidence),
+                            reason=f"{saved.kind} found again at the saved place")
 
     def plan_press(self, control, kind, actuators):
         """Which actuator presses and how long (FR-09), from the planner in `press.planner` (C-13)."""
@@ -397,6 +379,6 @@ class Engine:
         out = {}
         for name, p in sorted(self._files.items()):
             out[name] = f"{p.name} sha256:{hashlib.sha256(p.read_bytes()).hexdigest()[:12]}"
-        for name in ("detector", "state", "devices", "people", "fingerprint", "effect"):
+        for name in ("detector", "state", "devices", "people", "effect"):
             out.setdefault(name, "not trained")
         return out
