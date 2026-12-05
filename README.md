@@ -16,8 +16,7 @@ NOVA_AI/
 ├── demo/               # 브라우저 카메라 데모와 녹화한 방 둘러보기 영상
 ├── reports/            # 모델 카드와 점수
 ├── tests/              # FR-01, FR-02, Engine 테스트, 모델 파일이나 집 사진 없이 실행
-├── settings.yaml       # 모든 수치와 경로 (C-12); 스크립트에서는 settings.py가 읽음
-└── skills/             # harness, git submodule
+└── settings.yaml       # 모든 수치와 경로 (C-12); 스크립트에서는 settings.py가 읽음
 ```
 
 가중치는 `models/`에 두며 git에서 제외됩니다. 학습된 가중치는 `models-lfs` 브랜치에 있습니다. 사진은 비공개 [dataset](https://github.com/sweg9/dataset) 저장소에 있으며, 이 저장소 옆에 체크아웃해 둡니다.
@@ -45,15 +44,9 @@ guesses = engine.link_guess(controls, "living_room")
 
 `ai_engine.testing.FakeEngine`은 enclave 프로그램의 테스트를 위해 스크립트대로 답합니다. 패키지는 `pip install .`로 단독 설치됩니다(YOLO가 필요하면 `[models]` 추가). `python -m pytest`는 모델 파일 없이 테스트를 실행합니다.
 
-## Skills와 표준
+## 표준
 
-`skills/`는 [harness](https://github.com/sweg9/harness) 저장소의 git submodule이며, 팀이 공유하는 표준과 skill을 담고 있습니다.
-
-```bash
-git clone --recurse-submodules <this repo>
-git submodule update --init            # 이미 클론한 저장소에서
-git submodule update --remote skills   # 최신 skills로 이동한 뒤 커밋
-```
+팀 표준(공통 규칙 C-01~C-13, 데이터 모델, 실행 로그, AI 출력, 레포별 의무)은 [개발 위키의 Standards](https://sweg9.github.io/NOVA_document/standards/)에 있습니다.
 
 ## 모델
 
