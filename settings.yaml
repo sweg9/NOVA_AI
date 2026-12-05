@@ -3,11 +3,27 @@
 paths:
   dataset_root: ../dataset                  # the private dataset repo, checked out next to this one
   synthetic_root: ../synthetic/evidence     # synthetic before/after renders (synthetic/synth_evidence.py)
+  demo_root: ../synthetic/demo              # demo bedroom renders, made locally by synthetic/render.py (C-05)
   build_dir: data/yolo                      # generated, git-ignored
   effect_cache: data/effect_cache           # generated, git-ignored
   detector_weights: models/detector-yolo11n-640-touch2x.pt # git-ignored; see reports/yolo11n-640-touch2x.md
   effect_weights: models/effect-check-v1.pt                 # git-ignored
   prior: linker/prior.json
+  # Model files the Engine loads (ai_engine). null = not trained yet: the call answers safely.
+  state_weights: models/state-yolo11n-cls.pt   # M-S1b on/off classifier (state/train.py), git-ignored
+  state_work: data/state                    # crops and runs of state/train.py, git-ignored (C-05)
+  devices_weights: models/light-yolo11n-hn2.pt   # M-S2: the demo room's ceiling-light detector (main branch, reports/light-yolo11n-hn2.md), git-ignored
+  people_weights: models/yolo11s.pt         # pretrained COCO YOLO, git-ignored; FR-10 needs it
+
+synthetic:
+  blender: null             # Blender executable; null = $BLENDER, then `blender` on PATH, then the macOS app
+  parallel: 2               # Blender processes at once
+  # The demo bedroom set (team decision of 2026-11-25): every key runs a bedroom ceiling light,
+  # most plates are flat touch panels, many shots are close-ups. All of it goes to detector train.
+  demo:
+    seeds: [61, 70]         # first and last seed, one folder syn-e<seed> each
+    scenes: 10              # scenes per seed
+    args: [--touch, 0.8, --close, 0.6, --bedroom]
   light_base: models/yolov8s-worldv2.pt      # git-ignored; Ultralytics release, open vocabulary
   light_weights: models/lights-yoloworld-v2s.pt   # git-ignored; built by lights/make_finder.py
   outlet_weights: models/outlets-yoloworld-v2s.pt   # git-ignored; built by lights/make_finder.py --outlets
@@ -43,6 +59,8 @@ detector:
       min_gain: 0.002        # a new best must beat the old one by this much
   predict:
     conf: 0.3
+    imgsz: 640
+  kind_map: null            # only for detector-v1: {switch: switch, push_button: switch, toggle: toggle}
 
 linker:
   alpha: 3.0                # weight of the coarser level when a finer level has few counts
@@ -95,6 +113,60 @@ effect_check:
     min_rise: 0.12
     min_lit: 0.45
 
+# ---------- Engine calls (ai_engine), wiki: API > ai-engine interface
+engine:
+  device: cpu               # the enclave has no GPU
+
+state:
+  threshold: 0.7            # below it the state is unknown (A-03)
+  margin: 0.25              # the key box grown by this share on each side, as the enclave crops a control
+  kinds: [switch]           # the kinds it was trained on; others stay unknown
+  sources: [ajm-touch, hjw, lgh]           # internal folders with on/off labels
+  test_sessions: [ajm-touch-s05, lgh-s06, lgh-s07]   # scored once, never trained on
+  val_sessions: [ajm-touch-s04]            # chooses the epoch
+  train:
+    model: yolo11n-cls.pt   # ImageNet-pretrained YOLO11n classifier
+    imgsz: 128
+    epochs: 40
+    patience: 15
+    batch: 16
+    device: cpu
+
+clear:
+  min_score: 0.5
+  min_sharpness: 80         # variance of the Laplacian, 0 to 255 scale
+
+change:
+  grid: 8                   # the region is split into grid x grid cells
+  cell_min: 0.06            # a cell changed when its mean luminance moved this much
+  threshold: 0.3            # share of changed cells for a clear change (C-08)
+
+devices:
+  conf: 0.4                 # the conf of the hard-negative comparison in reports/light-yolo11n-hn2.md
+  types: {ceiling_light: light}   # model class -> device type of data-model.md
+
+check:
+  learned: false            # true: the M-S5 MobileNet (paths.effect_weights) is the main check of a light
+  light:
+    upper: 0.25             # lamp area brightness change (0 to 1) for yes
+    lower: 0.05             # at or below it: no
+    scene_upper: 0.08       # the same for the whole frame, the second check
+    scene_lower: 0.02
+    learned_yes: 0.6        # M-S5 learned check: P(turned as asked) for yes
+    learned_no: 0.6         # P(no change) for no; between both: unsure
+  fan:
+    upper: null             # motion change; to be measured on the demo fan, unsure until then
+    lower: null
+
+people:
+  conf: 0.25                # low on purpose: a missed person is worse than a cancelled press
+
+refind:
+  max_shift: 0.1            # FR-09: re-found by place: the same kind, its center moved at most this share of the image
+
+press:
+  planner: script           # motion planner (C-13): script now, a VLA model later
+  push_ms: {switch: 2000, toggle: 2000, power_strip: 2000}  # the demo switch went down at 2000 ms on the bench (2026-11-26); the board caps a push at 2000
 video:                       # demo/video_run.py: a recorded walk through the room, through the demo pipeline
   fps: 15                    # frames analysed per second of video
   long_side: 960             # frames are scaled to this before analysis

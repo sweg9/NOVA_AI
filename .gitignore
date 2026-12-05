@@ -5,4 +5,6 @@ models/
 __pycache__/
 .pytest_cache/
 *.log
+build/
+*.egg-info/
 demo/_test/
