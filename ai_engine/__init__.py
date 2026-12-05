@@ -1,5 +1,5 @@
 """All recognition of NOVA, called by the enclave program through one `Engine` (FR-01, FR-02,
-FR-08, FR-09). Wiki: https://sweg9.github.io/NOVA_document/api/ai-engine"""
+FR-08, FR-09). Wiki: https://sweg9.github.io/NOVA_document/api/NOVA_AI"""
 
 from .engine import Engine
 from .results import (Actuator, ChangeResult, CheckResult, ClearResult, ControlBox, DeviceBox,

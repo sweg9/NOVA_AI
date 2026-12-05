@@ -23,7 +23,7 @@ NOVA_AI/
 
 ## enclave용 인터페이스
 
-`NOVA_backend`의 enclave 프로그램(`src/backend/enclave/`)이 이 패키지를 import하고, 하나의 `ai_engine.Engine` 객체를 통해 호출합니다. hub와 server는 이 패키지를 import하지 않습니다. enclave는 시작할 때 vsock으로 설정을 받으므로, 어떤 이미지에도 설정이 들어 있지 않습니다. 호출 목록, 결과, 필요한 설정은 위키에 있습니다: [ai-engine 인터페이스](https://sweg9.github.io/NOVA_document/api/ai-engine).
+`NOVA_backend`의 enclave 프로그램(`src/backend/enclave/`)이 이 패키지를 import하고, 하나의 `ai_engine.Engine` 객체를 통해 호출합니다. hub와 server는 이 패키지를 import하지 않습니다. enclave는 시작할 때 vsock으로 설정을 받으므로, 어떤 이미지에도 설정이 들어 있지 않습니다. 호출 목록, 결과, 필요한 설정은 위키에 있습니다: [ai-engine 인터페이스](https://sweg9.github.io/NOVA_document/api/NOVA_AI).
 
 ```python
 import yaml
