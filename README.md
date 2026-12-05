@@ -1,5 +1,27 @@
 # ai-engine
 
+Recognition and checking for NOVA: the `ai_engine` package the Nitro Enclave runs, and the scripts that train and score its models offline. All parts of the system are also gathered by where they run in [NOVA](https://github.com/sweg9/NOVA): `training/`.
+
+## Project Structure
+
+```text
+ai-engine/
+├── ai_engine/          # the Engine the enclave calls (pip install .); FakeEngine for the enclave's tests
+├── detector/           # FR-01: YOLO11n control detector: build the set, train, final test
+├── state/              # switch on/off classifier (YOLO11n-cls)
+├── linker/             # FR-02: which device a control runs (prior.json), and a run simulator
+├── effect_check/       # FR-08: before-and-after check (brightness measure, learned MobileNet)
+├── lights/             # the demo room's ceiling-light detector, trained with hard negatives
+├── synthetic/          # Blender renders of switch panels for training
+├── demo/               # camera demo in the browser and a recorded room walk
+├── reports/            # model cards and scores
+├── tests/              # FR-01, FR-02 and Engine tests, no model files or home photos needed
+├── settings.yaml       # every number and path (C-12); settings.py loads it for the scripts
+└── skills/             # harness, as a git submodule
+```
+
+Weights go in `models/` and are git-ignored; the trained ones are on the `models-lfs` branch. The photos are in the private [dataset](https://github.com/sweg9/dataset) repository, checked out next to this one.
+
 ## Interface for the enclave
 
 The enclave program in `backend-server` (`src/backend/enclave/`) imports this package and calls it through one `ai_engine.Engine` object. The hub and the server never import it. The enclave gets its settings over vsock at start, so no image holds them. The calls, their results and the settings they need are on the wiki: [ai-engine interface](https://sweg9.github.io/docs/api/ai-engine).
