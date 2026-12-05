@@ -1,4 +1,4 @@
-# Packages only ai_engine, for the enclave image: pip install "ai-engine[models] @ git+https://github.com/sweg9/ai-engine@<commit>"
+# Packages only ai_engine, for the enclave image: pip install "ai-engine[models] @ git+https://github.com/sweg9/NOVA_AI@<commit>"
 # The training scripts (detector/, linker/, effect_check/) keep using requirements.txt.
 [build-system]
 requires = ["setuptools>=68"]
